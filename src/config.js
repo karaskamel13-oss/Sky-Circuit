@@ -207,6 +207,27 @@ export const PLANES = [
     accel: 9.0, brake: 18, turnRate: 0.88, maxPitch: 0.38,
     stats: { speed: 100, handling: 90, stability: 86 },
   },
+  {
+    id: 'zephyr', name: 'ZEPHYR', short: 'ZEPHYR', role: 'SOLAR GLIDER', cost: 70, accent: '#7df9ff',
+    blurb: 'Long glass canopy and a glowing solar wing. Light, quiet and very smooth in the air.',
+    maxSpeed: 88, minSpeed: 34, takeoffSpeed: 37, landingMax: 46,
+    accel: 8.6, brake: 18, turnRate: 0.94, maxPitch: 0.40,
+    stats: { speed: 94, handling: 94, stability: 82 },
+  },
+  {
+    id: 'tiger', name: 'TIGER SHARK', short: 'TIGER', role: 'ATTACK JET', cost: 82, accent: '#ff9d00',
+    blurb: 'Twin tail and black tiger stripes. Strong thrust and sharp turns for brave pilots.',
+    maxSpeed: 96, minSpeed: 36, takeoffSpeed: 39, landingMax: 47,
+    accel: 9.4, brake: 18, turnRate: 0.90, maxPitch: 0.38,
+    stats: { speed: 102, handling: 92, stability: 80 },
+  },
+  {
+    id: 'stardust', name: 'STARDUST', short: 'STARDUST', role: 'SPACE CONCEPT', cost: 95, accent: '#ff5cf4',
+    blurb: 'Neon ring engines and a pointed nose. The fastest stunt jet on the island.',
+    maxSpeed: 104, minSpeed: 38, takeoffSpeed: 41, landingMax: 49,
+    accel: 9.8, brake: 19, turnRate: 0.95, maxPitch: 0.40,
+    stats: { speed: 108, handling: 96, stability: 84 },
+  },
 ];
 
 export const getPlane = (id) => PLANES.find((p) => p.id === id) || PLANES[0];
