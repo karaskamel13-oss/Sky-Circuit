@@ -1305,33 +1305,90 @@ function cyclePlane(dir) {
   pickPlane(PLANES[next].id);
 }
 
+function renderSettings() {
+  const list = $('keybind-list');
+  if (!list) return;
+  list.innerHTML = '';
+  for (const action of ACTIONS) {
+    const row = document.createElement('div');
+    row.className = 'kb-row';
+    const label = document.createElement('span');
+    label.textContent = action.label;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'kb-key' + (rebinding === action.id ? ' waiting' : '');
+    button.textContent = rebinding === action.id ? 'PRESS KEY' : keyLabel(save.keybinds[action.id]);
+    button.setAttribute('aria-label', `Set ${action.label.toLowerCase()} key`);
+    button.addEventListener('click', () => {
+      rebinding = action.id;
+      renderSettings();
+      audio.click();
+    });
+    row.append(label, button);
+    list.appendChild(row);
+  }
+}
+
+function openSettings() {
+  settingsOpen = true;
+  rebinding = null;
+  renderSettings();
+  $('settings-modal').classList.remove('is-hidden');
+  audio.click();
+}
+
+function closeSettings(silent = false) {
+  const modal = $('settings-modal');
+  if (!settingsOpen && modal.classList.contains('is-hidden')) return;
+  settingsOpen = false;
+  rebinding = null;
+  modal.classList.add('is-hidden');
+  if (!silent) audio.click();
+}
+
 function renderMenu() {
   $('menu-trophies').textContent = String(save.trophies);
   $('menu-rival').textContent = String(save.rivalLevel);
-  const d = getDifficulty(save.difficulty);
 
-  const classesEl = $('classes');
-  classesEl.innerHTML = '';
-  DIFFICULTIES.forEach((dd) => {
-    const b = document.createElement('button');
-    b.className = 'class-btn' + (dd.id === save.difficulty ? ' active' : '');
-    b.innerHTML = `<div><b>${dd.name}</b><small>${dd.blurb} · rival ${Math.round(rivalPace(dd.id, save.rivalLevel) * 100)}%</small></div><span class="class-reward">+${dd.trophy} 🏆</span>`;
-    b.addEventListener('click', () => {
-      save.difficulty = dd.id;
-      race.difficulty = dd.id;
+  const levelIndex = LEVELS.findIndex((entry) => entry.id === save.difficulty);
+  if (levelIndex < 0 || !levelUnlocked(save, levelIndex)) {
+    save.difficulty = LEVELS[0].id;
+    race.difficulty = save.difficulty;
+    writeSave(save);
+  }
+  const level = getLevel(save.difficulty);
+  race.difficulty = level.id;
+
+  const levelsEl = $('levels');
+  levelsEl.innerHTML = '';
+  LEVELS.forEach((entry, index) => {
+    const unlocked = levelUnlocked(save, index);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'class-btn' + (entry.id === level.id ? ' active' : '') + (unlocked ? '' : ' locked');
+    button.setAttribute('aria-disabled', String(!unlocked));
+    const styleName = STYLE_INFO[entry.style]?.name || entry.style.toUpperCase();
+    button.innerHTML = `<div><b>${String(index + 1).padStart(2, '0')} · ${entry.name}</b><small>${styleName} · ${entry.rings} rings · rival ${Math.round(rivalPace(entry.id, save.rivalLevel) * 100)}%</small></div><span class="class-reward">${entry.trophy} 🏆${unlocked ? '' : ' · LOCKED'}</span>`;
+    button.addEventListener('click', () => {
+      if (!unlocked) {
+        audio.locked();
+        return;
+      }
+      save.difficulty = entry.id;
+      race.difficulty = entry.id;
       writeSave(save);
-      audio.init();
-      audio.select();
+      audio.click();
       renderMenu();
     });
-    classesEl.appendChild(b);
+    levelsEl.appendChild(button);
   });
 
-  $('rival-name').textContent = d.rival.name;
+  const rival = level.rival;
+  $('rival-name').textContent = rival.name;
   $('rival-level-label').textContent = `LV ${save.rivalLevel}${save.rivalLevel >= RIVAL.maxLevel ? ' · MAX' : ''}`;
-  const pace = rivalPace(save.difficulty, save.rivalLevel);
+  const pace = rivalPace(level.id, save.rivalLevel);
   $('rival-fill').style.width = `${Math.round((save.rivalLevel / RIVAL.maxLevel) * 100)}%`;
-  $('rival-desc').textContent = `${d.rival.short} flies at ${Math.round(pace * 100)}% of your plane's top speed`;
+  $('rival-desc').textContent = `${rival.short} · ${level.name} course · ${Math.round(pace * 100)}% pace`;
   $('rival-pace').textContent = `${Math.round(pace * 100)}%`;
   const pips = $('rival-pips');
   pips.innerHTML = '';
@@ -1366,13 +1423,14 @@ function renderMenu() {
   const tabsEl = $('plane-tabs');
   tabsEl.innerHTML = '';
   PLANES.forEach((pl, i) => {
-    const t = document.createElement('button');
-    const un = save.trophies >= pl.cost;
-    t.className = 'tab' + (pl.id === menuPlaneId ? ' active' : '') + (un ? '' : ' locked');
-    t.textContent = un ? String(i + 1) : '🔒';
-    t.title = pl.name + (un ? '' : ` (needs ${pl.cost} trophies)`);
-    t.addEventListener('click', () => pickPlane(pl.id));
-    tabsEl.appendChild(t);
+    const tab = document.createElement('button');
+    const isUnlocked = save.trophies >= pl.cost;
+    tab.type = 'button';
+    tab.className = 'tab' + (pl.id === menuPlaneId ? ' active' : '') + (isUnlocked ? '' : ' locked');
+    tab.textContent = isUnlocked ? String(i + 1) : '🔒';
+    tab.title = pl.name + (isUnlocked ? '' : ` (needs ${pl.cost} trophies)`);
+    tab.addEventListener('click', () => pickPlane(pl.id));
+    tabsEl.appendChild(tab);
   });
 
   const lockEl = $('plane-lock');
@@ -1496,12 +1554,34 @@ function onResize() {
 window.addEventListener('resize', onResize);
 
 window.addEventListener('keydown', (e) => {
-  const blocking = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
-  if (blocking.includes(e.code) && state !== 'menu') e.preventDefault();
-  if (e.code === 'Space' && state !== 'menu' && document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  if (rebinding) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (e.code === 'Escape') {
+      rebinding = null;
+      renderSettings();
+      return;
+    }
+    const previous = save.keybinds[rebinding];
+    const duplicate = ACTIONS.find((action) => action.id !== rebinding && save.keybinds[action.id] === e.code);
+    if (duplicate) save.keybinds[duplicate.id] = previous;
+    save.keybinds[rebinding] = e.code;
+    writeSave(save);
+    rebinding = null;
+    renderSettings();
+    audio.click();
+    return;
+  }
   if (e.repeat) return;
   keys[e.code] = true;
 
+  if (settingsOpen) {
+    if (e.code === 'Escape') closeSettings();
+    return;
+  }
+  const blocking = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
+  if (blocking.includes(e.code) && state !== 'menu') e.preventDefault();
+  if (e.code === 'Space' && state !== 'menu' && document.activeElement && document.activeElement.blur) document.activeElement.blur();
   if (e.code === 'KeyM') { toggleMute(); return; }
 
   if (state === 'menu') {
@@ -1542,6 +1622,17 @@ document.querySelectorAll('.touch button').forEach((btn) => {
 $('start-btn').addEventListener('click', () => { audio.init(); audio.resume(); tryStart(); });
 $('plane-prev').addEventListener('click', () => cyclePlane(-1));
 $('plane-next').addEventListener('click', () => cyclePlane(1));
+$('tutorial-btn').addEventListener('click', startTutorial);
+$('settings-btn').addEventListener('click', openSettings);
+$('pause-settings-btn').addEventListener('click', openSettings);
+$('settings-close').addEventListener('click', () => closeSettings());
+$('keybind-reset').addEventListener('click', () => {
+  save.keybinds = { ...DEFAULT_KEYBINDS };
+  writeSave(save);
+  rebinding = null;
+  renderSettings();
+  audio.click();
+});
 $('reset-btn').addEventListener('click', () => {
   if (!window.confirm('Reset all trophies, unlocks and rival level?')) return;
   save = { ...DEFAULT_SAVE, bestTimes: {} };
