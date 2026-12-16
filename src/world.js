@@ -34,8 +34,14 @@ function makeSky(radius = 5200) {
         col = mix(col, midColor, smoothstep(0.08, 0.38, h));
         col = mix(col, topColor, smoothstep(0.34, 0.95, h));
         col = mix(vec3(0.62, 0.72, 0.82), col, smoothstep(-0.25, 0.0, h));
-        float s = max(dot(d, normalize(sunDir)), 0.0);
-        col += sunColor * (pow(s, 600.0) * 2.2 + pow(s, 24.0) * 0.32 + pow(s, 4.0) * 0.10);
+        float sun = max(dot(d, normalize(sunDir)), 0.0);
+        float air = exp(-max(h, 0.0) * 11.0);
+        col = mix(col, horizonColor, air * 0.18);
+        col += sunColor * (pow(sun, 700.0) * 2.4 + pow(sun, 28.0) * 0.30 + pow(sun, 5.0) * 0.075);
+        float wisps = sin(d.x * 118.0 + d.z * 31.0 + sin(d.z * 42.0) * 2.0) * 0.5 + 0.5;
+        float cloudBand = smoothstep(0.10, 0.30, h) * (1.0 - smoothstep(0.40, 0.58, h));
+        float cloudMask = smoothstep(0.76, 0.93, wisps) * cloudBand;
+        col = mix(col, mix(horizonColor, vec3(0.96, 0.98, 1.0), smoothstep(0.0, 0.35, h)), cloudMask * 0.16);
         gl_FragColor = vec4(col, 1.0);
       }`,
   });
@@ -59,34 +65,58 @@ function makeSea() {
     vertexShader: `
       uniform float time;
       varying vec3 vW;
+      varying vec3 vNormal;
       varying float vWave;
       void main() {
         vec3 p = position;
-        float w = sin(p.x * 0.045 + time * 0.9) * 0.5 + sin(p.z * 0.06 - time * 0.7) * 0.4 + sin((p.x + p.z) * 0.11 + time * 1.6) * 0.22;
-        p.y += w * 0.75;
+        float a = p.x * 0.018 + p.z * 0.013 + time * 0.52;
+        float b = -p.x * 0.012 + p.z * 0.026 - time * 0.37;
+        float c = p.x * 0.041 + p.z * 0.034 + time * 0.72;
+        float wa = sin(a) * 0.78;
+        float wb = sin(b) * 0.40;
+        float wc = sin(c) * 0.12;
+        float w = wa + wb + wc;
+        float dx = cos(a) * 0.78 * 0.018 - cos(b) * 0.40 * 0.012 + cos(c) * 0.12 * 0.041;
+        float dz = cos(a) * 0.78 * 0.013 + cos(b) * 0.40 * 0.026 + cos(c) * 0.12 * 0.034;
+        p.y += w;
         vWave = w;
         vW = p;
+        vNormal = normalize(vec3(-dx, 1.0, -dz));
         gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
       }`,
     fragmentShader: `
       uniform float time;
       uniform vec3 deep, shallow, foam, horizon, sunDir, sunColor;
       varying vec3 vW;
+      varying vec3 vNormal;
       varying float vWave;
       void main() {
-        float n = sin(vW.x * 0.09 + time * 1.1 + sin(vW.z * 0.03) * 2.0) * 0.5 + 0.5;
-        float n2 = sin(vW.z * 0.14 - time * 0.8 + vW.x * 0.02) * 0.5 + 0.5;
-        vec3 col = mix(deep, shallow, clamp(n * 0.5 + n2 * 0.35 + 0.1, 0.0, 1.0));
-        float streak = smoothstep(0.72, 0.95, n * n2 + 0.2 * sin(vW.x * 0.3 + vW.z * 0.21 + time * 0.6));
-        col = mix(col, foam, streak * 0.4);
-        col += vec3(0.07) * smoothstep(0.55, 1.0, vWave);
+        vec3 nrm = normalize(vNormal);
+        float broad = sin(vW.x * 0.018 + vW.z * 0.013 + time * 0.52);
+        float cross = sin(-vW.x * 0.012 + vW.z * 0.026 - time * 0.37);
+        float ripple = sin(vW.x * 0.19 + vW.z * 0.13 + time * 1.35) * 0.035;
+        float ripple2 = sin(-vW.x * 0.11 + vW.z * 0.23 - time * 1.08) * 0.025;
+        vec3 detailNormal = normalize(nrm + vec3(-ripple * 0.19 + ripple2 * 0.11, 0.0, -ripple * 0.13 - ripple2 * 0.23));
+        float light = clamp((broad + cross + 2.0) * 0.25, 0.0, 1.0);
+        vec3 col = mix(deep, shallow, smoothstep(0.08, 0.92, light));
+        float shoreRange = length(vec2(vW.x * 0.92, (vW.z + 24.0) * 0.60));
+        float lagoon = 1.0 - smoothstep(245.0, 535.0, shoreRange);
+        col = mix(col, shallow, lagoon * 0.62);
+        col = mix(col * 0.90, col * 1.12, smoothstep(-0.2, 1.1, vWave));
         vec3 viewDir = normalize(cameraPosition - vW);
-        vec3 hv = normalize(viewDir + normalize(sunDir));
-        float spec = pow(max(hv.y, 0.0), 140.0);
-        col += sunColor * spec * 1.1;
+        vec3 halfVec = normalize(viewDir + normalize(sunDir));
+        float facingSun = max(dot(detailNormal, halfVec), 0.0);
+        float spec = pow(facingSun, 100.0) * 0.55;
+        float glint = pow(facingSun, 320.0) * (0.25 + 0.75 * smoothstep(-0.15, 0.8, ripple + ripple2));
+        col += sunColor * (spec + glint * 1.4);
+        float crest = smoothstep(0.88, 1.18, vWave + ripple * 4.0);
+        col = mix(col, foam, crest * 0.10);
+        float fresnel = pow(1.0 - max(dot(detailNormal, viewDir), 0.0), 4.0);
+        vec3 reflectedSky = mix(shallow, horizon, smoothstep(0.02, 0.65, reflect(-viewDir, detailNormal).y));
+        col = mix(col, reflectedSky, fresnel * 0.34);
         float dist = length(cameraPosition - vW);
-        float f = smoothstep(650.0, 2300.0, dist);
-        col = mix(col, horizon, f * 0.92);
+        float f = smoothstep(1400.0, 3600.0, dist);
+        col = mix(col, horizon, f * 0.94);
         gl_FragColor = vec4(col, 1.0);
       }`,
   });
@@ -441,17 +471,29 @@ function makePalms() {
 }
 
 /* -------------------------- SCENERY -------------------------- */
-function makeCloud(x, y, z, s, mat = null) {
+function makeCloud(x, y, z, s, mat = null, shadeMat = null) {
   const g = new THREE.Group();
-  const material = mat || new THREE.MeshLambertMaterial({ color: 0xffffff });
-  const geo = new THREE.SphereGeometry(1, 12, 9);
-  const puffs = [[0, 0, 0, 9], [10, -1, 2, 7], [-10, -1.5, -1, 6.5], [4, 3, -3, 6], [-4, 2, 4, 5.5]];
-  puffs.forEach(([px, py, pz, r]) => {
-    const m = new THREE.Mesh(geo, material);
+  const topMaterial = mat || new THREE.MeshLambertMaterial({ color: 0xf8fbff });
+  const lowerMaterial = shadeMat || new THREE.MeshLambertMaterial({ color: 0xcbd8e3 });
+  const geo = new THREE.SphereGeometry(1, 18, 12);
+  const upperPuffs = [
+    [0, 1.0, 0, 8.5], [9, 0.2, 1, 7.0], [-9, 0.0, -1, 6.8],
+    [4, 3.2, -3, 6.1], [-4, 2.8, 4, 5.8], [15, 1.2, -3, 4.8], [-15, 0.8, 2, 4.6],
+    [1, 4.0, 1, 4.2], [10, 2.4, 4, 4.4], [-10, 2.0, -5, 4.1],
+  ];
+  const underPuffs = [[-7, -1.8, 0, 5.6], [2, -2.2, -1, 6.7], [10, -1.8, 2, 5.0], [0, -1.3, 5, 4.6]];
+  for (const [px, py, pz, r] of upperPuffs) {
+    const m = new THREE.Mesh(geo, topMaterial);
     m.position.set(px, py, pz);
-    m.scale.set(r, r * 0.55, r * 0.85);
+    m.scale.set(r, r * 0.54, r * 0.82);
     g.add(m);
-  });
+  }
+  for (const [px, py, pz, r] of underPuffs) {
+    const m = new THREE.Mesh(geo, lowerMaterial);
+    m.position.set(px, py, pz);
+    m.scale.set(r, r * 0.42, r * 0.78);
+    g.add(m);
+  }
   g.position.set(x, y, z);
   g.scale.setScalar(s);
   return g;
@@ -482,18 +524,79 @@ function makeBalloon(x, y, z, color, color2) {
   return g;
 }
 
+function makeMountainGeometry(radius, height, seed, baseColor) {
+  const segments = 24;
+  const ringScales = [1.0, 0.82, 0.62, 0.40, 0.18];
+  const ringHeights = [0.0, 0.14, 0.32, 0.56, 0.80];
+  const positions = [];
+  const colors = [];
+  const indices = [];
+  const base = new THREE.Color(baseColor);
+  const rock = new THREE.Color('#586e72');
+  const summit = new THREE.Color(height > 175 ? '#b7c5c5' : '#617477');
+  const pushVertex = (x, y, z, elevation) => {
+    positions.push(x, y, z);
+    const col = base.clone().lerp(rock, THREE.MathUtils.smoothstep(elevation, 0.18, 0.68));
+    if (height > 175) col.lerp(summit, THREE.MathUtils.smoothstep(elevation, 0.82, 0.99));
+    colors.push(col.r, col.g, col.b);
+  };
+
+  for (let ring = 0; ring < ringScales.length; ring++) {
+    for (let i = 0; i < segments; i++) {
+      const a = (i / segments) * Math.PI * 2;
+      const ridge = 0.5 + 0.5 * Math.sin(a * (2 + seed % 3) + seed * 1.7);
+      const rough = 0.96 + 0.04 * Math.sin(a * 5 + seed) + 0.02 * Math.sin(a * 9 + seed * 2);
+      const peak = ring === 4 ? (ridge - 0.5) * 0.15 : 0;
+      const rr = radius * ringScales[ring] * rough;
+      const elev = ringHeights[ring] + peak;
+      pushVertex(Math.cos(a) * rr, height * elev, Math.sin(a) * rr * 0.78, elev);
+    }
+  }
+
+  for (let ring = 0; ring < ringScales.length - 1; ring++) {
+    for (let i = 0; i < segments; i++) {
+      const a = ring * segments + i;
+      const b = ring * segments + (i + 1) % segments;
+      const c = (ring + 1) * segments + i;
+      const d = (ring + 1) * segments + (i + 1) % segments;
+      indices.push(a, c, b, b, c, d);
+    }
+  }
+  const centerIndex = positions.length / 3;
+  pushVertex(0, height * 0.78, 0, 0.78);
+  for (let i = 0; i < segments; i++) indices.push(segments * 4 + i, centerIndex, segments * 4 + (i + 1) % segments);
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
 function makeDistantIsland(x, z, r, h, color) {
   const g = new THREE.Group();
-  const mat = new THREE.MeshStandardMaterial({ color, roughness: 1 });
-  const cone = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.14, r, h, 12), mat);
-  cone.position.y = h / 2;
-  g.add(cone);
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: false });
+  const seed = Math.round((Math.abs(x) + Math.abs(z)) % 17);
+  const mountain = new THREE.Mesh(makeMountainGeometry(r, h, seed, color), mat);
+  mountain.position.y = -4;
+  mountain.castShadow = true;
+  mountain.receiveShadow = true;
+  g.add(mountain);
+  const ridgeColor = new THREE.Color(color).multiplyScalar(0.88);
+  const ridges = [
+    [-0.42, 0.22, 0.48, 0.56], [0.40, -0.18, 0.52, 0.68], [0.05, 0.40, 0.34, 0.50],
+  ];
+  ridges.forEach(([ox, oz, scale, rise], i) => {
+    const ridge = new THREE.Mesh(makeMountainGeometry(r * scale, h * rise, seed + i + 1, ridgeColor), mat);
+    ridge.position.set(r * ox, -4, r * oz * 0.78);
+    ridge.castShadow = true;
+    ridge.receiveShadow = true;
+    g.add(ridge);
+  });
   const skirt = new THREE.Mesh(new THREE.SphereGeometry(r * 1.15, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#3d7d6e', roughness: 1 }));
-  skirt.scale.set(1, 0.12, 1);
+  skirt.scale.set(1, 0.16, 0.78);
   g.add(skirt);
-  const cap = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.12, r * 0.16, h * 0.04, 12), new THREE.MeshStandardMaterial({ color: '#7a8f86', roughness: 1 }));
-  cap.position.y = h;
-  g.add(cap);
   g.position.set(x, 0, z);
   return g;
 }
@@ -526,7 +629,8 @@ export function buildRaceWorld() {
   const sea = makeSea();
   scene.add(sea);
   let island = null;
-  const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  const cloudMat = new THREE.MeshLambertMaterial({ color: 0xf8fbff, emissive: 0x34485b, emissiveIntensity: 0.20 });
+  const cloudShadeMat = new THREE.MeshLambertMaterial({ color: 0xd5e0e8, emissive: 0x405468, emissiveIntensity: 0.14 });
 
   // clouds around the course
   const clouds = [];
@@ -536,7 +640,7 @@ export function buildRaceWorld() {
     [-560, 200, 620, 3.0], [640, 190, 420, 2.6], [-80, 205, -880, 2.9], [860, 200, -520, 2.8],
   ];
   cloudSpots.forEach(([x, y, z, s], i) => {
-    const c = makeCloud(x, y, z, s, cloudMat);
+    const c = makeCloud(x, y, z, s, cloudMat, cloudShadeMat);
     c.userData.baseX = x;
     c.userData.phase = i;
     clouds.push(c);
@@ -609,6 +713,9 @@ export function buildRaceWorld() {
     sun.color.set(map.sunColor);
     sun.intensity = map.sunInt;
     cloudMat.color.set(map.cloud);
+    cloudShadeMat.color.copy(cloudMat.color).multiplyScalar(0.74);
+    cloudMat.emissive.copy(cloudMat.color).multiplyScalar(0.10);
+    cloudShadeMat.emissive.copy(cloudMat.color).multiplyScalar(0.13);
     if (island) {
       scene.remove(island);
       disposeGroup(island);
@@ -695,8 +802,8 @@ export function buildShowcase() {
     [70, -120, 34, 22, '#4b7a6f'], [-90, -150, 42, 28, '#557f6d'], [130, -20, 26, 15, '#5a8872'], [-60, -260, 60, 36, '#4b7570'],
   ];
   far.forEach(([x, z, r, h, col]) => scene.add(makeDistantIsland(x, z, r, h, col)));
-  const cloudA = makeCloud(-46, 26, -70, 1.8);
-  const cloudB = makeCloud(55, 34, -110, 2.2);
+  const cloudA = makeCloud(-62, 43, -145, 1.35);
+  const cloudB = makeCloud(72, 50, -190, 1.55);
   scene.add(cloudA, cloudB);
 
   const planeHolder = new THREE.Group();
