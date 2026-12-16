@@ -10,6 +10,10 @@ import { buildPlane, updatePlaneRig, disposeRig } from './planes.js';
 import { buildRaceWorld, buildShowcase } from './world.js';
 
 const $ = (id) => document.getElementById(id);
+// Optional previews bypass unlock gates without changing trophies or race progress.
+const previewParams = new URLSearchParams(window.location.search);
+const allLevelsPreview = previewParams.get('unlockAll') === '1';
+const allPlanesPreview = allLevelsPreview || previewParams.get('planes') === 'all';
 
 /* ------------------------------ SETUP ------------------------------ */
 const canvas = $('scene');
@@ -436,7 +440,7 @@ function createBot() {
 function startRace() {
   const planeId = state === 'menu' ? menuPlaneId : (race.planeId || menuPlaneId);
   const spec = getPlane(planeId);
-  if (save.trophies < spec.cost) {
+  if (!allPlanesPreview && save.trophies < spec.cost) {
     audio.locked();
     return;
   }
@@ -554,7 +558,7 @@ function startTutorial() {
   audio.init();
   audio.resume();
   race.tutorial = true;
-  if (save.trophies < getPlane(menuPlaneId).cost) menuPlaneId = 'skyhawk';
+  if (!allPlanesPreview && save.trophies < getPlane(menuPlaneId).cost) menuPlaneId = 'skyhawk';
   startRace();
 }
 
@@ -571,7 +575,7 @@ function tryStart() {
     }
     const id = state === 'menu' ? menuPlaneId : race.planeId;
     const spec = getPlane(id);
-    if (save.trophies < spec.cost) {
+    if (!allPlanesPreview && save.trophies < spec.cost) {
       audio.locked();
       return;
     }
@@ -1351,7 +1355,7 @@ function renderMenu() {
   $('menu-rival').textContent = String(save.rivalLevel);
 
   const levelIndex = LEVELS.findIndex((entry) => entry.id === save.difficulty);
-  if (levelIndex < 0 || !levelUnlocked(save, levelIndex)) {
+  if (levelIndex < 0 || (!allLevelsPreview && !levelUnlocked(save, levelIndex))) {
     save.difficulty = LEVELS[0].id;
     race.difficulty = save.difficulty;
     writeSave(save);
@@ -1362,7 +1366,7 @@ function renderMenu() {
   const levelsEl = $('levels');
   levelsEl.innerHTML = '';
   LEVELS.forEach((entry, index) => {
-    const unlocked = levelUnlocked(save, index);
+    const unlocked = allLevelsPreview || levelUnlocked(save, index);
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'class-btn' + (entry.id === level.id ? ' active' : '') + (unlocked ? '' : ' locked');
@@ -1399,7 +1403,7 @@ function renderMenu() {
   }
 
   const plane = getPlane(menuPlaneId);
-  const unlocked = save.trophies >= plane.cost;
+  const unlocked = allPlanesPreview || save.trophies >= plane.cost;
   $('plane-role').textContent = plane.role;
   const costEl = $('plane-cost');
   if (unlocked) {
@@ -1413,10 +1417,15 @@ function renderMenu() {
   $('plane-blurb').textContent = plane.blurb;
   const statsEl = $('plane-stats');
   statsEl.innerHTML = '';
-  [['SPEED', plane.stats.speed], ['HANDLING', plane.stats.handling], ['STABILITY', plane.stats.stability]].forEach(([label, val]) => {
+  const speedRows = [
+    ['TOP SPEED', plane.stats.speed, `${Math.round(plane.maxSpeed * 3.6)} km/h`],
+    ['HANDLING', plane.stats.handling, String(plane.stats.handling)],
+    ['STABILITY', plane.stats.stability, String(plane.stats.stability)],
+  ];
+  speedRows.forEach(([label, val, display]) => {
     const row = document.createElement('div');
     row.className = 'stat-row';
-    row.innerHTML = `<span>${label}</span><div class="bar"><i style="width:${val}%"></i></div><b>${val}</b>`;
+    row.innerHTML = `<span>${label}</span><div class="bar"><i style="width:${val}%"></i></div><b>${display}</b>`;
     statsEl.appendChild(row);
   });
 
@@ -1424,7 +1433,7 @@ function renderMenu() {
   tabsEl.innerHTML = '';
   PLANES.forEach((pl, i) => {
     const tab = document.createElement('button');
-    const isUnlocked = save.trophies >= pl.cost;
+    const isUnlocked = allPlanesPreview || save.trophies >= pl.cost;
     tab.type = 'button';
     tab.className = 'tab' + (pl.id === menuPlaneId ? ' active' : '') + (isUnlocked ? '' : ' locked');
     tab.textContent = isUnlocked ? String(i + 1) : '🔒';
