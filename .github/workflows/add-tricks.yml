@@ -1,0 +1,29 @@
+name: Add trick keys
+
+on:
+  push:
+    paths:
+      - scripts/add_tricks.py
+      - .github/workflows/add-tricks.yml
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Patch game.js
+        run: python3 scripts/add_tricks.py
+      - name: Commit patched game.js
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add src/game.js
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+            exit 0
+          fi
+          git commit -m "Add barrel roll and trick keys on 1-5"
+          git push
