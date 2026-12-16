@@ -53,7 +53,7 @@ const race = {
   rivalLevel: 1, pace: 0.7,
   outcome: null, gateMissed: false, outTimer: 0, lockToast: 0,
   camMode: save.cameraMode, orbit: 0, countdownShown: null, resumeState: 'racing',
-  gates: [], gateCount: 0, dLand: 1, map: MAPS[0], course: null,
+  gates: [], gateCount: 0, dLand: 1, map: MAPS[0], course: null, trick: null,
 };
 const TUTORIAL_LEVEL = {
   index: -1, id: 'tutorial', name: 'TUTORIAL', style: 'loop', styleName: 'TUTORIAL FLIGHT',
@@ -471,6 +471,7 @@ function startRace() {
   race.gateMissed = false;
   race.outTimer = 0;
   race.lockToast = 0;
+  race.trick = null;
   race.orbit = 1.2;
   race.camMode = save.cameraMode;
   camSnap = true;
@@ -1278,6 +1279,40 @@ function updateGateMarker() {
   $('gate-marker-text').textContent = label;
 }
 
+/* ------------------------------ TRICKS ------------------------------ */
+const TRICKS = {
+  Digit1: { name: 'BARREL ROLL', dur: 0.85, roll: Math.PI * 2, pitch: 0 },
+  Digit2: { name: 'LOOP', dur: 1.0, roll: 0, pitch: Math.PI * 2 },
+  Digit3: { name: 'AILERON ROLL', dur: 0.65, roll: -Math.PI * 2, pitch: 0 },
+  Digit4: { name: 'IMMELMANN', dur: 1.15, roll: Math.PI, pitch: Math.PI * 2 },
+  Digit5: { name: 'CUBAN EIGHT', dur: 1.4, roll: Math.PI * 2, pitch: Math.PI * 2 },
+};
+
+function startTrick(code) {
+  const spec = TRICKS[code];
+  if (!spec) return false;
+  if (state !== 'racing' || !player || player.mode !== 'air' || player.crashed) return false;
+  if (race.trick) return false;
+  race.trick = { ...spec, t: 0 };
+  showToast(`${spec.name}!`, 1100, false);
+  audio.tone(520, 0.16, 'triangle', 0.07);
+  return true;
+}
+
+function updateTrick(dt) {
+  if (!race.trick) return;
+  race.trick.t += dt;
+  if (race.trick.t >= race.trick.dur) race.trick = null;
+}
+
+function trickOffsets() {
+  const tr = race.trick;
+  if (!tr) return null;
+  const k = clamp(tr.t / tr.dur, 0, 1);
+  const e = k * k * (3 - 2 * k);
+  return { roll: tr.roll * e, pitch: tr.pitch * e };
+}
+
 /* ------------------------------ RIGS ------------------------------ */
 function applyRig(rig, e) {
   if (!rig || !e) return;
@@ -1530,8 +1565,15 @@ function frame(dt, draw = true) {
     updateHud(t);
   }
 
+  if (state === 'menu' || state === 'paused') race.trick = null;
+  updateTrick(dt);
   if (playerRig && player) {
     applyRig(playerRig, player);
+    const off = trickOffsets();
+    if (off) {
+      playerRig.group.rotation.x -= off.pitch;
+      playerRig.group.rotation.z += off.roll;
+    }
     updatePlaneRig(playerRig, dt, t, player.throttle, player.mode === 'air');
   }
   if (botRig && bot) {
@@ -1609,6 +1651,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (state === 'racing' || state === 'countdown' || state === 'finishing') {
+    if (e.code.startsWith('Digit') && startTrick(e.code)) return;
     if (e.code === 'KeyC') cycleCamera();
     else if (e.code === 'KeyP' || e.code === 'Escape') togglePause();
     else if (e.code === 'KeyR' && state === 'racing') resetToGate();
@@ -1682,7 +1725,7 @@ window.__sky = {
   keys, touch,
   start: () => tryStart(),
   toMenu: () => enterMenu(true),
-  togglePause, cycleCamera, cyclePlane, resetToGate, pickPlane,
+  togglePause, cycleCamera, cyclePlane, resetToGate, pickPlane, startTrick,
   setPlane: (id) => { menuPlaneId = id; },
   frames: 0,
   step: (dt = 1 / 60, n = 1) => { for (let i = 0; i < n; i++) frame(dt, false); },
