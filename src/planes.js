@@ -14,6 +14,9 @@ export const PLANE_LIVERIES = {
   nova: { body: '#3a2a66', accent: '#b26bff', secondary: '#e8ddff', trim: '#120c24', metal: '#8d879c', glass: '#09111f', glow: true },
   raven: { body: '#101618', accent: '#24e0c8', secondary: '#1e2b2e', trim: '#070b0c', metal: '#58636a', glass: '#07131d', glow: true },
   aurora: { body: '#e9eef7', accent: '#ffd23f', secondary: '#27455f', trim: '#0d1a2a', metal: '#cdd6e2', glass: '#12263d' },
+  zephyr: { body: '#eaf6ff', accent: '#7df9ff', secondary: '#1a2c4a', trim: '#0c1728', metal: '#cfd9e6', glass: '#0d2138', glow: true },
+  tiger: { body: '#ffb300', accent: '#1a1a1a', secondary: '#fff3d6', trim: '#1a1206', metal: '#d9c9a0', glass: '#12263d' },
+  stardust: { body: '#1a1030', accent: '#ff5cf4', secondary: '#2a2050', trim: '#08040f', metal: '#8a7ab0', glass: '#0a0618', glow: true },
 };
 
 function std(color, o = {}) {
@@ -662,6 +665,104 @@ function buildAurora(rig) {
   rig.kind = 'prop';
 }
 
+/* ---------------------------- ZEPHYR ---------------------------- */
+function buildZephyr(rig) {
+  const g = rig.group;
+  const len = 8.2;
+  const profile = [[0, 0.06], [0.05, 0.26], [0.16, 0.46], [0.38, 0.6], [0.62, 0.6], [0.82, 0.48], [0.94, 0.32], [1, 0.03]];
+  g.add(lathe(profile, len, rig.mats.body));
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.605, 0.605, 0.42, 20, 1, true), rig.mats.accent);
+  band.rotation.x = Math.PI / 2;
+  band.position.z = 0.2;
+  g.add(band);
+  const wings = addWings(g, rig.mats.body, { span: 5.8, root: 1.75, tip: 0.55, sweep: -0.9, thick: 0.12, y: 0.0, z: -0.35, dihedral: 0.08 });
+  for (const w of wings) {
+    addChildWing(w, rig.mats.accent, { span: 5.8, root: 0.34, tip: 0.16, sweep: -2.42, thick: 0.14, x: 0, y: 0, z: 0.72 });
+    addChildWing(w, rig.mats.accent, { span: 0.7, root: 0.6, tip: 0.3, sweep: -0.42, thick: 0.09, x: 5.8, y: 0, z: -0.9, rz: Math.PI / 2 - 0.3 });
+  }
+  const canards = addWings(g, rig.mats.accent, { span: 1.6, root: 0.8, tip: 0.34, sweep: -0.22, thick: 0.08, y: 0.14, z: 2.5 });
+  for (const w of canards) addChildWing(w, rig.mats.accent, { span: 0.4, root: 0.36, tip: 0.2, sweep: -0.22, thick: 0.09, x: 1.6, y: 0, z: 0 });
+  addFin(g, rig.mats.body, { height: 1.9, root: 1.6, tip: 0.56, sweep: -1.0, y: 0.34, z: -2.75 });
+  addFin(g, rig.mats.accent, { height: 0.36, root: 0.62, tip: 0.46, sweep: -0.3, y: 2.2, z: -3.72 });
+  addCanopy(g, rig, [0, 0.46, 1.7], [0.4, 0.36, 1.5]);
+  addJet(g, rig, { x: 0, y: 0, z: -len / 2 + 0.1, r: 0.38, len: 2.7, color: 0x7df9ff, core: 0xf0ffff });
+  addGear(rig, g, 0, 2.3, 0.24, 0.16);
+  addGear(rig, g, 1.2, -0.6, 0.34, 0.22);
+  addGear(rig, g, -1.2, -0.6, 0.34, 0.22);
+  addNav(rig, g, -5.8, 0.0, 0.5, 0xff4b3e);
+  addNav(rig, g, 5.8, 0.0, 0.5, 0x39e07a);
+  addNav(rig, g, 0, 2.32, -3.7, 0xffffff);
+  rig.kind = 'jet';
+}
+
+/* ---------------------------- TIGER SHARK ---------------------------- */
+function buildTiger(rig) {
+  const g = rig.group;
+  const len = 8.4;
+  const profile = [[0, 0.1], [0.05, 0.36], [0.15, 0.62], [0.36, 0.74], [0.6, 0.72], [0.8, 0.58], [0.93, 0.38], [0.985, 0.22], [1, 0.03]];
+  g.add(lathe(profile, len, rig.mats.body));
+  for (const z of [1.9, 1.1, 0.3, -0.5]) {
+    const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.61, 0.63, 0.22, 20, 1, true), rig.mats.accent);
+    stripe.rotation.x = Math.PI / 2;
+    stripe.position.z = z;
+    g.add(stripe);
+  }
+  const wings = addWings(g, rig.mats.body, { span: 4.8, root: 2.1, tip: 0.72, sweep: -1.0, thick: 0.14, y: -0.22, z: 0.1, dihedral: -0.03 });
+  for (const w of wings) {
+    for (const x of [1.3, 2.6]) addChildWing(w, rig.mats.accent, { span: 0.32, root: 1.5, tip: 1.0, sweep: -0.42, thick: 0.155, x, y: 0, z: 0 });
+    addChildWing(w, rig.mats.trim, { span: 0.34, root: 0.7, tip: 0.4, sweep: -0.3, thick: 0.16, x: 4.8, y: 0, z: -1.0, rz: Math.PI / 2 - 0.28 });
+  }
+  addWings(g, rig.mats.body, { span: 1.9, root: 1.0, tip: 0.5, sweep: -0.6, thick: 0.1, y: 0.26, z: -3.3 });
+  for (const sx of [1, -1]) {
+    addFin(g, rig.mats.body, { height: 1.8, root: 1.55, tip: 0.56, sweep: -0.95, x: sx * 0.85, y: 0.32, z: -2.65, cant: sx * 0.24 });
+    addFin(g, rig.mats.accent, { height: 0.34, root: 0.6, tip: 0.42, sweep: -0.28, x: sx * (0.85 + 1.66 * Math.sin(0.24)), y: 0.32 + 1.66 * Math.cos(0.24), z: -3.5, cant: sx * 0.24 });
+  }
+  addCanopy(g, rig, [0, 0.48, 1.85], [0.38, 0.35, 1.1]);
+  addJet(g, rig, { x: 0.36, y: 0, z: -len / 2 + 0.1, r: 0.34, len: 3.0, color: 0xffa733, core: 0xfff0cc });
+  addJet(g, rig, { x: -0.36, y: 0, z: -len / 2 + 0.1, r: 0.34, len: 3.0, color: 0xffa733, core: 0xfff0cc });
+  addGear(rig, g, 0, 2.3, 0.24, 0.16);
+  addGear(rig, g, 1.2, -0.7, 0.35, 0.24);
+  addGear(rig, g, -1.2, -0.7, 0.35, 0.24);
+  addNav(rig, g, -4.8, -0.2, -0.2, 0xff4b3e);
+  addNav(rig, g, 4.8, -0.2, -0.2, 0x39e07a);
+  addNav(rig, g, 0, 2.4, -3.6, 0xffffff);
+  rig.kind = 'jet';
+}
+
+/* ---------------------------- STARDUST ---------------------------- */
+function buildStardust(rig) {
+  const g = rig.group;
+  const len = 8.6;
+  const profile = [[0, 0.04], [0.06, 0.24], [0.2, 0.42], [0.42, 0.56], [0.64, 0.58], [0.84, 0.46], [0.95, 0.28], [1, 0.03]];
+  g.add(lathe(profile, len, rig.mats.body));
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.2, 1.3, 12), rig.mats.accent);
+  nose.rotation.x = Math.PI / 2;
+  nose.position.z = len / 2 + 0.5;
+  g.add(nose);
+  const wings = addWings(g, rig.mats.body, { span: 6.0, root: 2.0, tip: 0.5, sweep: -1.9, thick: 0.13, y: -0.08, z: -0.5, dihedral: -0.05 });
+  for (const w of wings) {
+    addChildWing(w, rig.mats.accent, { span: 6.0, root: 0.3, tip: 0.14, sweep: -3.55, thick: 0.15, x: 0, y: 0, z: 1.32 });
+    addChildWing(w, rig.mats.secondary, { span: 0.75, root: 0.56, tip: 0.28, sweep: -0.35, thick: 0.1, x: 6.0, y: 0, z: -1.9, rz: Math.PI / 2 - 0.3 });
+  }
+  addFin(g, rig.mats.body, { height: 2.0, root: 1.7, tip: 0.5, sweep: -1.15, y: 0.34, z: -2.9 });
+  addFin(g, rig.mats.accent, { height: 0.4, root: 0.6, tip: 0.48, sweep: -0.34, y: 2.3, z: -4.0 });
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.72, 0.16, 12, 28), rig.mats.accent);
+  ring.position.set(0, 0, -len / 2 + 0.05);
+  g.add(ring);
+  const ring2 = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.1, 10, 24), rig.mats.secondary);
+  ring2.position.set(0, 0, -len / 2 + 0.05);
+  g.add(ring2);
+  addCanopy(g, rig, [0, 0.42, 1.8], [0.36, 0.34, 1.25]);
+  addJet(g, rig, { x: 0, y: 0, z: -len / 2 + 0.12, r: 0.42, len: 3.2, color: 0xff5cf4, core: 0xffe6ff });
+  addGear(rig, g, 0, 2.4, 0.24, 0.16);
+  addGear(rig, g, 1.25, -0.7, 0.34, 0.22);
+  addGear(rig, g, -1.25, -0.7, 0.34, 0.22);
+  addNav(rig, g, -6.0, -0.06, -2.4, 0xff4b3e);
+  addNav(rig, g, 6.0, -0.06, -2.4, 0x39e07a);
+  addNav(rig, g, 0, 2.42, -4.0, 0xffffff);
+  rig.kind = 'jet';
+}
+
 const BUILDERS = {
   skyhawk: buildSkyhawk,
   sparrow: buildSparrow,
@@ -675,6 +776,9 @@ const BUILDERS = {
   nova: buildNova,
   raven: buildRaven,
   aurora: buildAurora,
+  zephyr: buildZephyr,
+  tiger: buildTiger,
+  stardust: buildStardust,
 };
 
 export function buildPlane(id, liveryOverride = null) {
