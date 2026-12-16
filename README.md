@@ -14,6 +14,8 @@ Open [http://localhost:8000](http://localhost:8000) in your browser. Stop the se
 
 The game uses JavaScript modules, so open it through a local web server rather than opening `index.html` directly as a file.
 
+To preview every plane and course without changing trophies or saved race progress, open `http://localhost:8000/?unlockAll=1` instead. This preview option is part of the public game code and can be used by anyone with the link.
+
 ## How to play
 
 - Select an unlocked course and press **Start Race** (or **Enter**).
