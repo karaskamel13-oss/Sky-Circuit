@@ -662,9 +662,11 @@ function updatePlayer(dt) {
     let dv;
     if (input.brake) dv = -spec.brake * 0.95;
     else if (targetSpeed > p.speed) dv = spec.accel * 0.9 * (0.55 + 0.45 * (1 - clamp((p.speed - spec.minSpeed) / Math.max(1, spec.maxSpeed - spec.minSpeed), 0, 1)));
-    else dv = -(spec.accel * 0.4 + 1.2);
-    dv += -Math.sin(p.pitch) * 6.5;
-    p.speed = clamp(p.speed + dv * dt, spec.minSpeed * 0.62, spec.maxSpeed * 1.04);
+    else dv = -(spec.accel * 0.4 + 1.2) * (1 - 0.85 * clamp(-Math.sin(p.pitch) / Math.max(0.05, Math.sin(spec.maxPitch)), 0, 1));
+    const diveBoost = clamp(-Math.sin(p.pitch) / Math.max(0.05, Math.sin(spec.maxPitch)), 0, 1);
+    dv += -Math.sin(p.pitch) * (6.5 + (input.brake ? 0 : 10 * diveBoost));
+    if (p.speed > spec.maxSpeed) dv -= ((p.speed - spec.maxSpeed) / Math.max(1, spec.maxSpeed - spec.minSpeed)) * spec.accel * 0.55;
+    p.speed = clamp(p.speed + dv * dt, spec.minSpeed * 0.62, spec.maxSpeed * 1.35);
 
     p.vy = Math.sin(p.pitch) * p.speed;
     const hs = Math.cos(p.pitch) * p.speed;
@@ -1089,7 +1091,7 @@ function updateHud(t) {
   const spec = race.spec, p = player;
   const kmh = Math.round(p.speed * 3.6);
   $('hud-speed').textContent = String(kmh);
-  const spdPct = clamp(p.speed / (spec.maxSpeed * 1.05), 0, 1);
+  const spdPct = clamp(p.speed / (spec.maxSpeed * 1.35), 0, 1);
   $('speed-arc').style.strokeDasharray = '100';
   $('speed-arc').style.strokeDashoffset = String(100 - spdPct * 100);
   $('throttle-fill').style.width = `${Math.round(p.throttle * 100)}%`;
